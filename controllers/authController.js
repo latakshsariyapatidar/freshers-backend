@@ -3,7 +3,7 @@ import User from "./../models/userModel.js";
 import catchAsync from "./../utils/catchAsync.js";
 import jwt from "jsonwebtoken";
 import { promisify } from "util";
-import { generateOTP, sendOTPEmail } from "../utils/email.js";
+import { generateOTP, sendOTPEmail } from "./../utils/email.js";
 
 
 const signToken = id => {
@@ -46,7 +46,19 @@ const createSendToken = (user, statusCode, res) => {
     });
 };
 
+const isValidCollegeEmail = (email) => {
+    const regex = /^(cs|ee|ec|mc|me|ce|ep|is|ch)(22|24|25)(bm|bt)(0[0-6][0-9]|070)@iitdh\.ac\.in$/i;
+    const match = email.match(regex);
+    if (!match) return false;
 
+    const branch = match[1].toLowerCase();
+    const course = match[3].toLowerCase();
+
+    if (branch === "is" && course !== "bm") return false;
+    if (branch !== "is" && course !== "bt") return false;
+
+    return true;
+};
 
 export const signUp = catchAsync(async (req, res, next) => {
 
@@ -57,6 +69,18 @@ export const signUp = catchAsync(async (req, res, next) => {
         return next(new AppError("Please provide name, email and password", 400));
     }
 
+
+    // ✅ Validate email first
+    if (!isValidCollegeEmail(email)) {
+        return next(
+            new AppError(
+                "Invalid IIT Dharwad email. OTP will not be sent.",
+                400
+            )
+        );
+    }
+
+
     // Check if user already exists
     const existing = await User.findOne({ email });
     if (existing) {
@@ -64,12 +88,12 @@ export const signUp = catchAsync(async (req, res, next) => {
     }
 
     // Create unverified user with default student role
-    const newUser = new User({ 
-        name, 
-        email, 
+    const newUser = new User({
+        name,
+        email,
         password,
         role: 'student',  // Set default role as student
-        isVerified: false 
+        isVerified: false
     });
 
     // Generate OTP
@@ -163,39 +187,39 @@ export const protect = catchAsync(async (req, res, next) => {
 export const verifyOTP = catchAsync(async (req, res, next) => {
     // 1. Get email and OTP from request
     const { email, otp } = req.body;
-    
+
     // 2. Find user by email
     const user = await User.findOne({ email }).select("+otp +otpExpiry +isVerified");
     if (!user) {
         return next(new AppError("User not found", 404));
     }
-    
+
     if (user.isVerified) {
         return next(new AppError("User is already verified", 400));
     }
-    
+
     if (!user.otp || !user.otpExpiry) {
         return next(new AppError("Invalid OTP, please try again.", 400));
     }
-    
-    
+
+
     // 3. Check if OTP is correct and not expired
     if (user.otpExpiry < Date.now()) {
         return next(new AppError("Expired OTP, please try again.", 400));
     }
-    
+
     if (user.otp !== otp) {
         return next(new AppError("Invalid OTP, please try again.", 400));
     }
     // 4. Update user as verified
-    
+
     user.isVerified = true;
     user.otp = undefined;
     user.otpExpiry = undefined;
     await user.save({ validateBeforeSave: false });
     // 5. Send success response
     createSendToken(user, 200, res);
-    
+
 });
 
 

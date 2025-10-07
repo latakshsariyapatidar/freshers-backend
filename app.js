@@ -9,6 +9,8 @@ import AppError from "./utils/appError.js";
 import globalErrorHandler from "./controllers/globalError.js";
 
 const app = express();
+
+
 app.use(express.json());
 
 //1) Global MIDDLEWARE
@@ -19,6 +21,10 @@ if ((process.env.NODE_ENV || "").trim() === "development") {
 }
 
 // 2)ROUTES
+app.get('/', (req, res) => {
+  res.send("hello from the server");
+});
+
 app.use('/api/v1/fresherParty', authRouter);
 app.use('/api/v1/fresherParty/vote', voteRouter);
 app.use('/api/v1/fresherParty/admin', adminRouter);
